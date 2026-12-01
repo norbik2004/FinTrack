@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] - FinTrack</title>
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body>
+    <div class="shell">
+        <aside class="sidebar">
+            <a class="brand" href="/">FinTrack</a>
+            <nav class="nav" aria-label="Moduły">
+                <a href="/">Pulpit</a>
+                <a href="/markets">Szukaj</a>
+            </nav>
+        </aside>
+        <main class="content">
+            @RenderBody()
+        </main>
+    </div>
+    <script src="~/js/suggest.js" asp-append-version="true"></script>
+    <script src="~/js/chart.js" asp-append-version="true"></script>
+</body>
+</html>

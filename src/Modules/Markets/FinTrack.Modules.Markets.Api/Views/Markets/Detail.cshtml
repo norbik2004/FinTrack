@@ -1,0 +1,306 @@
+@model MarketDetail
+@{
+    ViewData["Title"] = Model.Symbol;
+    var tab = ViewData["Tab"] as string ?? "overview";
+    string TabClass(string name) => tab == name ? "tab is-active" : "tab";
+}
+
+<section class="page">
+    <header class="page-header">
+        <h1>@Model.Symbol</h1>
+        <p>
+            @Model.Name
+            @if (!string.IsNullOrWhiteSpace(Model.Exchange))
+            {
+                <text> · @Model.Exchange</text>
+            }
+            @if (!string.IsNullOrWhiteSpace(Model.QuoteType))
+            {
+                <text> · @Model.QuoteType</text>
+            }
+            @if (!string.IsNullOrWhiteSpace(Model.Currency))
+            {
+                <text> · @Model.Currency</text>
+            }
+        </p>
+    </header>
+
+    <p class="notice">
+        <a href="/markets">Wróć do wyszukiwania</a>
+        · cena @(Model.LastPrice?.ToString("N2") ?? "—")
+        @if (Model.ChangePercent is decimal change)
+        {
+            <span class="@(change > 0 ? "up" : change < 0 ? "down" : "")">(@change.ToString("+0.00;-0.00;0.00")%)</span>
+        }
+    </p>
+
+    @if (TempData["Error"] is string error)
+    {
+        <p class="warning">@error</p>
+    }
+
+    <nav class="tabs" aria-label="Dane spółki">
+        <a class="@TabClass("overview")" href="/markets/@Model.Symbol?tab=overview">Przegląd</a>
+        <a class="@TabClass("chart")" href="/markets/@Model.Symbol?tab=chart">Wykres</a>
+        <a class="@TabClass("dividends")" href="/markets/@Model.Symbol?tab=dividends">Dywidendy</a>
+        <a class="@TabClass("splits")" href="/markets/@Model.Symbol?tab=splits">Splity</a>
+        <a class="@TabClass("financials")" href="/markets/@Model.Symbol?tab=financials">Finanse</a>
+    </nav>
+
+    @if (tab == "overview")
+    {
+        <form method="post" asp-controller="Markets" asp-action="LoadProfile" asp-route-symbol="@Model.Symbol">
+            <button class="button" type="submit">@(Model.ProfileLoaded ? "Odśwież profil" : "Pobierz profil")</button>
+        </form>
+        @if (Model.ProfileLoaded)
+        {
+            <dl class="stats">
+                <div><dt>Kapitalizacja</dt><dd>@(Model.MarketCap?.ToString("N0") ?? "—")</dd></div>
+                <div><dt>C/Z</dt><dd>@(Model.TrailingPe?.ToString("N2") ?? "—")</dd></div>
+                <div><dt>52 tyg. max</dt><dd>@(Model.WeekHigh?.ToString("N2") ?? "—")</dd></div>
+                <div><dt>52 tyg. min</dt><dd>@(Model.WeekLow?.ToString("N2") ?? "—")</dd></div>
+                <div><dt>Wolumen</dt><dd>@(Model.Volume?.ToString("N0") ?? "—")</dd></div>
+                <div><dt>Stopa dywidendy</dt><dd>@(Model.DividendYield is decimal yield ? (yield * 100m).ToString("N2") + "%" : "—")</dd></div>
+            </dl>
+        }
+        else
+        {
+            <p class="notice">Profil nie został jeszcze pobrany.</p>
+        }
+        <partial name="_PriceChart" model="Model" />
+    }
+    else if (tab == "chart")
+    {
+        var pageUrl = new Func<int, string>(number =>
+        {
+            var url = $"/markets/{Model.Symbol}?tab=chart&page={number}";
+            return Model.Year is int selected ? url + $"&year={selected}" : url;
+        });
+        <div class="toolbar">
+            <form method="post" asp-controller="Markets" asp-action="LoadPrices" asp-route-symbol="@Model.Symbol">
+                <input type="hidden" name="tab" value="chart" />
+                <button class="button" type="submit">@(Model.PricesLoaded ? "Odśwież notowania" : "Pobierz notowania")</button>
+            </form>
+            @if (Model.OldestSession is not null)
+            {
+                <form method="post" asp-controller="Markets" asp-action="LoadEarlierPrices" asp-route-symbol="@Model.Symbol">
+                    <button class="button button-quiet" type="submit">Pobierz wcześniejszy rok</button>
+                </form>
+            }
+        </div>
+        @if (Model.SessionCount == 0)
+        {
+            <p class="notice">@(Model.PricesLoaded ? "Yahoo nie zwróciło sesji dla tego symbolu." : "Notowania pobiorą się po kliknięciu.")</p>
+        }
+        else
+        {
+            <p class="notice">
+                Zapisane sesje: @Model.OldestSession?.ToString("yyyy-MM-dd") – @Model.NewestSession?.ToString("yyyy-MM-dd").
+                @if (Model.Year is int selectedYear)
+                {
+                    <span>W @selectedYear: @Model.SessionCount.ToString("N0") sesji.</span>
+                }
+                else
+                {
+                    <span>@Model.SessionCount.ToString("N0") sesji.</span>
+                }
+            </p>
+            @if (Model.Years.Count > 1)
+            {
+                <nav class="years" aria-label="Rok notowań">
+                    <a class="@(Model.Year is null ? "range is-active" : "range")" href="/markets/@Model.Symbol?tab=chart">Wszystkie</a>
+                    @foreach (var sessionYear in Model.Years)
+                    {
+                        <a class="@(Model.Year == sessionYear ? "range is-active" : "range")" href="/markets/@Model.Symbol?tab=chart&year=@sessionYear">@sessionYear</a>
+                    }
+                </nav>
+            }
+            <div class="table-wrap">
+                <table>
+                    <caption class="notice">Sesje, strona @Model.Page z @Model.PageCount</caption>
+                    <thead>
+                        <tr>
+                            <th>Data</th>
+                            <th>Open</th>
+                            <th>High</th>
+                            <th>Low</th>
+                            <th>Close</th>
+                            <th>Adj. close</th>
+                            <th>Wolumen</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var bar in Model.Bars)
+                        {
+                            <tr>
+                                <td>@bar.SessionDate.ToString("yyyy-MM-dd")</td>
+                                <td>@bar.Open.ToString("N2")</td>
+                                <td>@bar.High.ToString("N2")</td>
+                                <td>@bar.Low.ToString("N2")</td>
+                                <td>@bar.Close.ToString("N2")</td>
+                                <td>@bar.AdjustedClose.ToString("N2")</td>
+                                <td>@bar.Volume.ToString("N0")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            @if (Model.PageCount > 1)
+            {
+                var first = Math.Max(1, Model.Page - 2);
+                var last = Math.Min(Model.PageCount, Model.Page + 2);
+                <nav class="pager" aria-label="Strony sesji">
+                    @if (Model.Page > 1)
+                    {
+                        <a href="@pageUrl(Model.Page - 1)">Nowsze</a>
+                    }
+                    @if (first > 1)
+                    {
+                        <a href="@pageUrl(1)">1</a>
+                    }
+                    @for (var number = first; number <= last; number++)
+                    {
+                        if (number == Model.Page)
+                        {
+                            <span class="is-current" aria-current="page">@number</span>
+                        }
+                        else
+                        {
+                            <a href="@pageUrl(number)">@number</a>
+                        }
+                    }
+                    @if (last < Model.PageCount)
+                    {
+                        <a href="@pageUrl(Model.PageCount)">@Model.PageCount</a>
+                    }
+                    @if (Model.Page < Model.PageCount)
+                    {
+                        <a href="@pageUrl(Model.Page + 1)">Starsze</a>
+                    }
+                </nav>
+            }
+        }
+    }
+    else if (tab == "dividends")
+    {
+        <form method="post" asp-controller="Markets" asp-action="LoadDividends" asp-route-symbol="@Model.Symbol">
+            <button class="button" type="submit">@(Model.DividendsLoaded ? "Odśwież dywidendy" : "Pobierz dywidendy")</button>
+        </form>
+        @if (Model.Dividends.Count > 0)
+        {
+            <div class="table-wrap">
+                <table>
+                    <caption class="notice">Dywidendy z ostatnich 15 lat</caption>
+                    <thead>
+                        <tr>
+                            <th>Dzień bez dywidendy</th>
+                            <th>Kwota</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var payment in Model.Dividends)
+                        {
+                            <tr>
+                                <td>@payment.ExDate.ToString("yyyy-MM-dd")</td>
+                                <td>@payment.Amount.ToString("N4") @Model.Currency</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else if (Model.DividendsLoaded)
+        {
+            <p class="notice">Brak dywidend w tym zakresie.</p>
+        }
+        else
+        {
+            <p class="notice">Dywidendy pobiorą się po kliknięciu.</p>
+        }
+    }
+    else if (tab == "splits")
+    {
+        <form method="post" asp-controller="Markets" asp-action="LoadSplits" asp-route-symbol="@Model.Symbol">
+            <button class="button" type="submit">@(Model.SplitsLoaded ? "Odśwież splity" : "Pobierz splity")</button>
+        </form>
+        @if (Model.Splits.Count > 0)
+        {
+            <div class="table-wrap">
+                <table>
+                    <caption class="notice">Splity</caption>
+                    <thead>
+                        <tr>
+                            <th>Data</th>
+                            <th>Przed</th>
+                            <th>Po</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var split in Model.Splits)
+                        {
+                            <tr>
+                                <td>@split.SplitDate.ToString("yyyy-MM-dd")</td>
+                                <td>@split.BeforeSplit.ToString("N4")</td>
+                                <td>@split.AfterSplit.ToString("N4")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else if (Model.SplitsLoaded)
+        {
+            <p class="notice">Brak splitów w tym zakresie.</p>
+        }
+        else
+        {
+            <p class="notice">Splity pobiorą się po kliknięciu.</p>
+        }
+    }
+    else
+    {
+        <form method="post" asp-controller="Markets" asp-action="LoadFinancials" asp-route-symbol="@Model.Symbol">
+            <button class="button" type="submit">@(Model.FinancialsLoaded ? "Odśwież finanse" : "Pobierz rachunek wyników")</button>
+        </form>
+        @if (Model.Financials.Count > 0)
+        {
+            var periods = Model.Financials.Select(item => item.PeriodEnd).Distinct().OrderByDescending(date => date).ToArray();
+            var lines = Model.Financials.GroupBy(item => item.Line);
+            <div class="table-wrap">
+                <table>
+                    <caption class="notice">Roczny rachunek wyników</caption>
+                    <thead>
+                        <tr>
+                            <th>Pozycja</th>
+                            @foreach (var period in periods)
+                            {
+                                <th>@period.ToString("yyyy")</th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var line in lines)
+                        {
+                            <tr>
+                                <td>@System.Text.RegularExpressions.Regex.Replace(line.Key, "(?<=[a-z])(?=[A-Z])", " ")</td>
+                                @foreach (var period in periods)
+                                {
+                                    var fact = line.FirstOrDefault(item => item.PeriodEnd == period);
+                                    <td>@(fact?.Amount?.ToString("N0") ?? "—")</td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else if (Model.FinancialsLoaded)
+        {
+            <p class="notice">Yahoo nie zwróciło rachunku wyników.</p>
+        }
+        else
+        {
+            <p class="notice">Finanse pobiorą się po kliknięciu.</p>
+        }
+    }
+</section>

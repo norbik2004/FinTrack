@@ -1,1 +1,15 @@
-<Solution />
+<Solution>
+  <Folder Name="/src/Bootstrapper/">
+    <Project Path="src/Bootstrapper/FinTrack.Bootstrapper/FinTrack.Bootstrapper.csproj" />
+  </Folder>
+  <Folder Name="/src/Shared/">
+    <Project Path="src/Shared/FinTrack.Shared.Abstractions/FinTrack.Shared.Abstractions.csproj" />
+    <Project Path="src/Shared/FinTrack.Shared.Infrastructure/FinTrack.Shared.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Markets/">
+    <Project Path="src/Modules/Markets/FinTrack.Modules.Markets.Api/FinTrack.Modules.Markets.Api.csproj" />
+    <Project Path="src/Modules/Markets/FinTrack.Modules.Markets.Application/FinTrack.Modules.Markets.Application.csproj" />
+    <Project Path="src/Modules/Markets/FinTrack.Modules.Markets.Core/FinTrack.Modules.Markets.Core.csproj" />
+    <Project Path="src/Modules/Markets/FinTrack.Modules.Markets.Infrastructure/FinTrack.Modules.Markets.Infrastructure.csproj" />
+  </Folder>
+</Solution>

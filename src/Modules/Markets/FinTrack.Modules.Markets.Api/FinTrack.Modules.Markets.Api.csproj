@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+
+  <PropertyGroup>
+    <AddRazorSupportForMvc>true</AddRazorSupportForMvc>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\FinTrack.Modules.Markets.Application\FinTrack.Modules.Markets.Application.csproj" />
+    <ProjectReference Include="..\FinTrack.Modules.Markets.Infrastructure\FinTrack.Modules.Markets.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,75 @@
+@model MarketIndex
+@{
+    ViewData["Title"] = "Rynki";
+}
+
+<section class="page">
+    <header class="page-header">
+        <h1>Rynki</h1>
+        <p>Katalog symboli schodzi z Yahoo przy starcie. Notowania, dywidendy i finanse pobierają się dopiero po kliknięciu na karcie spółki.</p>
+    </header>
+
+    <form class="search" method="get" action="/markets" role="search">
+        <partial name="_SymbolSearch" model="Model.Query" />
+        <button class="button" type="submit">Szukaj</button>
+    </form>
+
+    <p class="notice">
+        Aktywne symbole w bazie: @Model.CatalogCount.
+        @if (Model.IsIntegrating)
+        {
+            <span>Trwa integracja z Yahoo.</span>
+        }
+        else if (Model.SyncedAtUtc is DateTimeOffset syncedAt)
+        {
+            <span>Ostatnia integracja: @syncedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm").</span>
+        }
+    </p>
+
+    @if (!string.IsNullOrWhiteSpace(Model.SyncError))
+    {
+        <p class="warning">@Model.SyncError</p>
+    }
+
+    @if (string.IsNullOrWhiteSpace(Model.Query))
+    {
+        <p class="notice">Wpisz symbol, żeby przeszukać katalog.</p>
+    }
+    else if (Model.Results.Count == 0)
+    {
+        <p class="notice">Brak symbolu „@Model.Query” w katalogu.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <caption class="notice">Wyniki dla @Model.Query</caption>
+                <thead>
+                    <tr>
+                        <th>Symbol</th>
+                        <th>Nazwa</th>
+                        <th>Giełda</th>
+                        <th>Typ</th>
+                        <th>Dane</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var hit in Model.Results)
+                    {
+                        <tr>
+                            <td>@hit.Symbol</td>
+                            <td>@hit.Name</td>
+                            <td>@hit.Exchange</td>
+                            <td>@hit.QuoteType</td>
+                            <td>@(hit.HasMarketData ? "pobrane" : "katalog")</td>
+                            <td>
+                                <a href="/markets/@hit.Symbol">Otwórz</a>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>

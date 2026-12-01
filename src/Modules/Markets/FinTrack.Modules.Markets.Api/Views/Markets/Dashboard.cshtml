@@ -1,0 +1,48 @@
+@model FinTrack.Modules.Markets.Application.Markets.DashboardPage
+@{
+    ViewData["Title"] = "Pulpit";
+}
+
+<section class="page">
+    <header class="page-header">
+        <h1>Pulpit</h1>
+        <p>Najpopularniejsze spółki z katalogu. Ceny pojawiają się dopiero po pobraniu notowań na karcie spółki.</p>
+    </header>
+    <form class="search" method="get" action="/markets" role="search">
+        <partial name="_SymbolSearch" model="@(string.Empty)" />
+        <button class="button" type="submit">Szukaj</button>
+    </form>
+    <p class="meta">Aktywnych symboli w katalogu: @Model.CatalogCount.ToString("N0")</p>
+    @if (Model.IsIntegrating)
+    {
+        <p class="notice">Trwa integracja symboli z Yahoo.</p>
+    }
+    @if (!string.IsNullOrWhiteSpace(Model.SyncError))
+    {
+        <p class="warning">@Model.SyncError</p>
+    }
+</section>
+
+<section class="page">
+    <h2>Najpopularniejsze spółki</h2>
+    <div class="cards">
+        @foreach (var company in Model.Popular)
+        {
+            if (company.InCatalog)
+            {
+                <a class="company-card" href="/markets/@company.Symbol">
+                    <strong>@company.Symbol</strong>
+                    <span>@company.Name</span>
+                    <em>@(company.LastPrice is decimal price ? price.ToString("N2") : company.Exchange)</em>
+                </a>
+            }
+            else
+            {
+                <div class="company-card muted">
+                    <strong>@company.Symbol</strong>
+                    <span>Jeszcze nie ma w katalogu</span>
+                </div>
+            }
+        }
+    </div>
+</section>

@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Modules\Markets\FinTrack.Modules.Markets.Api\FinTrack.Modules.Markets.Api.csproj" />
+    <ProjectReference Include="..\..\Modules\Markets\FinTrack.Modules.Markets.Infrastructure\FinTrack.Modules.Markets.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\Shared\FinTrack.Shared.Infrastructure\FinTrack.Shared.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>

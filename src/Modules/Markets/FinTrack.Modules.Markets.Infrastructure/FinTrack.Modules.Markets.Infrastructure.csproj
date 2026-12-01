@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
+    <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="YahooFinanceApiNext" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Shared\FinTrack.Shared.Abstractions\FinTrack.Shared.Abstractions.csproj" />
+    <ProjectReference Include="..\FinTrack.Modules.Markets.Application\FinTrack.Modules.Markets.Application.csproj" />
+    <ProjectReference Include="..\FinTrack.Modules.Markets.Core\FinTrack.Modules.Markets.Core.csproj" />
+  </ItemGroup>
+
+</Project>

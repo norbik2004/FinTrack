@@ -1,0 +1,87 @@
+@model MarketDetail
+@{
+    var chart = Model.Chart;
+    string RangeClass(string name) => Model.Range == name ? "range is-active" : "range";
+    string RangeUrl(string name) => $"/markets/{Model.Symbol}?tab=overview&range={name}";
+    string Number(decimal value) => value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+    string AxisLabel(decimal y, string label) =>
+        $"<text class=\"axis\" x=\"4\" y=\"{Number(y)}\" dominant-baseline=\"middle\">{System.Net.WebUtility.HtmlEncode(label)}</text>";
+    string DateLabel(DateTick date) =>
+        $"<text class=\"axis date\" x=\"{Number(date.X)}\" y=\"258\" text-anchor=\"{date.Anchor}\">{System.Net.WebUtility.HtmlEncode(date.Label)}</text>";
+    var probesJson = System.Text.Json.JsonSerializer.Serialize(
+        chart?.Probes,
+        new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase });
+}
+
+@if (chart is null)
+{
+    <p class="notice">Wykres pojawi się po pobraniu notowań.</p>
+    <form method="post" asp-controller="Markets" asp-action="LoadPrices" asp-route-symbol="@Model.Symbol">
+        <input type="hidden" name="tab" value="overview" />
+        <input type="hidden" name="range" value="@Model.Range" />
+        <button class="button" type="submit">Pobierz notowania</button>
+    </form>
+}
+else
+{
+    <section class="chart-card">
+        <div class="chart-head">
+            <h2>Zamknięcie</h2>
+            <nav class="ranges" aria-label="Zakres wykresu">
+                <a class="@RangeClass("1m")" href="@RangeUrl("1m")">1M</a>
+                <a class="@RangeClass("3m")" href="@RangeUrl("3m")">3M</a>
+                <a class="@RangeClass("6m")" href="@RangeUrl("6m")">6M</a>
+                <a class="@RangeClass("1y")" href="@RangeUrl("1y")">1R</a>
+                <a class="@RangeClass("all")" href="@RangeUrl("all")">Wszystko</a>
+            </nav>
+        </div>
+        <div class="chart-stack" data-chart>
+            <svg class="chart chart-price" data-width="@Number(PriceChartBuilder.Width)" viewBox="0 0 @Number(PriceChartBuilder.Width) @Number(PriceChartBuilder.PriceHeight)" role="img" aria-label="Wykres ceny zamknięcia od @chart.Dates.FirstOrDefault()?.Label do @chart.Dates.LastOrDefault()?.Label">
+                @foreach (var tick in chart.Ticks)
+                {
+                    <line class="grid" x1="@Number(chart.PlotLeft)" y1="@Number(tick.Y)" x2="@Number(chart.PlotRight)" y2="@Number(tick.Y)"></line>
+                    @Html.Raw(AxisLabel(tick.Y, tick.Label))
+                }
+                <polygon class="area" points="@chart.AreaPoints"></polygon>
+                <polyline class="line" points="@chart.LinePoints"></polyline>
+                <circle class="dot" cx="@Number(chart.LastX)" cy="@Number(chart.LastY)" r="3.5"></circle>
+                <line class="crosshair" x1="0" y1="@Number(chart.PlotTop)" x2="0" y2="@Number(chart.PlotBottom)" hidden></line>
+                <circle class="hover-dot" r="5" hidden></circle>
+                @foreach (var date in chart.Dates)
+                {
+                    @Html.Raw(DateLabel(date))
+                }
+            </svg>
+            <div class="chart-head">
+                <h2>Wolumen</h2>
+            </div>
+            <svg class="chart chart-volume" viewBox="0 0 @Number(PriceChartBuilder.Width) @Number(PriceChartBuilder.VolumeHeight)" role="img" aria-label="Wykres wolumenu tej samej skali czasu">
+                <line class="grid" x1="@Number(chart.PlotLeft)" y1="@Number(PriceChartBuilder.VolumePlotBottom)" x2="@Number(chart.PlotRight)" y2="@Number(PriceChartBuilder.VolumePlotBottom)"></line>
+                @foreach (var tick in chart.VolumeTicks)
+                {
+                    @Html.Raw(AxisLabel(tick.Y, tick.Label))
+                }
+                @for (var index = 0; index < chart.Volume.Count; index++)
+                {
+                    var bar = chart.Volume[index];
+                    <rect class="bar" data-index="@index" x="@Number(bar.X)" y="@Number(bar.Y)" width="@Number(bar.Width)" height="@Number(Math.Max(bar.Height, 0))" rx="1"></rect>
+                }
+                <line class="crosshair" x1="0" y1="@Number(PriceChartBuilder.VolumePlotTop)" x2="0" y2="@Number(PriceChartBuilder.VolumePlotBottom)" hidden></line>
+            </svg>
+            <div class="chart-tip" role="tooltip" hidden>
+                <strong data-tip-date></strong>
+                <p>Zamknięcie <b data-tip-close></b> <span data-tip-change></span></p>
+                <p>Otwarcie / max / min <span data-tip-ohlc></span></p>
+                <p>Wolumen <b data-tip-volume></b></p>
+            </div>
+            <script type="application/json" class="chart-points">@Html.Raw(probesJson)</script>
+        </div>
+    </section>
+    @if (Model.RangeNeedsEarlierData)
+    {
+        <p class="notice">Wybrany zakres sięga wcześniej niż zapisane notowania (od @(Model.OldestSession?.ToString("yyyy-MM-dd"))).</p>
+        <form method="post" asp-controller="Markets" asp-action="LoadEarlierPrices" asp-route-symbol="@Model.Symbol">
+            <button class="button" type="submit">Pobierz wcześniejszy rok</button>
+        </form>
+    }
+}
