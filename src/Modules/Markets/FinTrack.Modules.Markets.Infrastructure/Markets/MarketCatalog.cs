@@ -93,6 +93,118 @@ internal sealed class MarketCatalog : IMarketCatalog
             .ToListAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyDictionary<string, SymbolPriceQuote>> GetQuotesAsync(
+        IEnumerable<string> symbols,
+        CancellationToken cancellationToken)
+    {
+        var wanted = symbols
+            .Where(symbol => !string.IsNullOrWhiteSpace(symbol))
+            .Select(symbol => symbol.Trim().ToUpperInvariant())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        if (wanted.Length == 0)
+        {
+            return new Dictionary<string, SymbolPriceQuote>(StringComparer.OrdinalIgnoreCase);
+        }
+
+        var listings = await _db.Listings
+            .AsNoTracking()
+            .Where(listing => wanted.Contains(listing.Symbol))
+            .Select(listing => new SymbolPriceQuote(
+                listing.Symbol,
+                listing.Name,
+                listing.LastPrice,
+                listing.PreviousClose,
+                listing.Currency))
+            .ToListAsync(cancellationToken);
+
+        return listings.ToDictionary(quote => quote.Symbol, StringComparer.OrdinalIgnoreCase);
+    }
+
+    public async Task<IReadOnlyList<ShowcaseCard>> GetShowcaseAsync(CancellationToken cancellationToken)
+    {
+        var wanted = PopularSymbols.Showcase;
+        var listings = await _db.Listings
+            .AsNoTracking()
+            .Where(listing => wanted.Contains(listing.Symbol))
+            .ToListAsync(cancellationToken);
+        var bySymbol = listings.ToDictionary(listing => listing.Symbol);
+        var listingIds = listings.Select(listing => listing.Id).ToArray();
+        var barsByListing = listingIds.Length == 0
+            ? new Dictionary<Guid, List<MarketBarItem>>()
+            : (await _db.DailyBars
+                .AsNoTracking()
+                .Where(bar => listingIds.Contains(bar.ListingId))
+                .OrderBy(bar => bar.SessionDate)
+                .Select(bar => new
+                {
+                    bar.ListingId,
+                    Item = new MarketBarItem(
+                        bar.SessionDate,
+                        bar.Open,
+                        bar.High,
+                        bar.Low,
+                        bar.Close,
+                        bar.AdjustedClose,
+                        bar.Volume),
+                })
+                .ToListAsync(cancellationToken))
+                .GroupBy(row => row.ListingId)
+                .ToDictionary(group => group.Key, group => group.Select(row => row.Item).ToList());
+
+        return wanted
+            .Select(symbol =>
+            {
+                if (!bySymbol.TryGetValue(symbol, out var listing))
+                {
+                    return new ShowcaseCard(symbol, symbol, "", false, null, null, null);
+                }
+
+                barsByListing.TryGetValue(listing.Id, out var allBars);
+                allBars ??= [];
+                DateOnly? newest = allBars.Count == 0 ? null : allBars[^1].SessionDate;
+                var rangeStart = newest is null ? null : RangeStart("6m", newest.Value);
+                var chartBars = rangeStart is DateOnly start
+                    ? allBars.Where(bar => bar.SessionDate >= start).ToArray()
+                    : allBars.ToArray();
+
+                return new ShowcaseCard(
+                    listing.Symbol,
+                    listing.Name,
+                    listing.Exchange,
+                    true,
+                    listing.LastPrice,
+                    ChangePercent(listing.LastPrice, listing.PreviousClose),
+                    PriceChartBuilder.Build(chartBars));
+            })
+            .ToArray();
+    }
+
+    public async Task<SessionClose?> GetCloseOnOrBeforeAsync(
+        string symbol,
+        DateOnly date,
+        CancellationToken cancellationToken)
+    {
+        var normalized = symbol.Trim().ToUpperInvariant();
+        var listing = await _db.Listings
+            .AsNoTracking()
+            .FirstOrDefaultAsync(item => item.Symbol == normalized, cancellationToken);
+        if (listing is null)
+        {
+            return null;
+        }
+
+        var bar = await _db.DailyBars
+            .AsNoTracking()
+            .Where(item => item.ListingId == listing.Id && item.SessionDate <= date)
+            .OrderByDescending(item => item.SessionDate)
+            .Select(item => new { item.SessionDate, item.Close })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return bar is null ? null : new SessionClose(listing.Symbol, bar.SessionDate, bar.Close);
+    }
+
     public async Task<MarketDetail?> GetDetailAsync(string symbol, string? range, int? year, int page, CancellationToken cancellationToken)
     {
         var normalized = symbol.Trim().ToUpperInvariant();
@@ -157,12 +269,31 @@ internal sealed class MarketCatalog : IMarketCatalog
                 bar.AdjustedClose,
                 bar.Volume))
             .ToListAsync(cancellationToken);
-        var dividends = await _db.DividendPayments
+        var dividendRows = await _db.DividendPayments
             .AsNoTracking()
             .Where(payment => payment.ListingId == listing.Id)
             .OrderByDescending(payment => payment.ExDate)
-            .Select(payment => new DividendItem(payment.ExDate, payment.Amount))
+            .Select(payment => new { payment.ExDate, payment.Amount })
             .ToListAsync(cancellationToken);
+        var closeRows = await _db.DailyBars
+            .AsNoTracking()
+            .Where(bar => bar.ListingId == listing.Id)
+            .OrderBy(bar => bar.SessionDate)
+            .Select(bar => new { bar.SessionDate, bar.Close })
+            .ToListAsync(cancellationToken);
+        var closes = closeRows
+            .Select(bar => (bar.SessionDate, bar.Close))
+            .ToArray();
+        var dividends = dividendRows
+            .Select(payment =>
+            {
+                var sharePrice = FindCloseOnOrBefore(closes, payment.ExDate);
+                decimal? yieldPercent = sharePrice is decimal price && price > 0
+                    ? payment.Amount / price * 100m
+                    : null;
+                return new DividendItem(payment.ExDate, payment.Amount, sharePrice, yieldPercent);
+            })
+            .ToList();
         var splits = await _db.ShareSplits
             .AsNoTracking()
             .Where(split => split.ListingId == listing.Id)
@@ -241,5 +372,40 @@ internal sealed class MarketCatalog : IMarketCatalog
         }
 
         return (price - previous) / previous * 100m;
+    }
+
+    private static decimal? FindCloseOnOrBefore(
+        IReadOnlyList<(DateOnly SessionDate, decimal Close)> closes,
+        DateOnly exDate)
+    {
+        if (closes.Count == 0)
+        {
+            return null;
+        }
+
+        var low = 0;
+        var high = closes.Count - 1;
+        decimal? found = null;
+        while (low <= high)
+        {
+            var mid = (low + high) / 2;
+            var session = closes[mid].SessionDate;
+            if (session == exDate)
+            {
+                return closes[mid].Close;
+            }
+
+            if (session < exDate)
+            {
+                found = closes[mid].Close;
+                low = mid + 1;
+            }
+            else
+            {
+                high = mid - 1;
+            }
+        }
+
+        return found;
     }
 }

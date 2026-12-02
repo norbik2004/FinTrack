@@ -10,6 +10,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\Modules\Markets\FinTrack.Modules.Markets.Api\FinTrack.Modules.Markets.Api.csproj" />
     <ProjectReference Include="..\..\Modules\Markets\FinTrack.Modules.Markets.Infrastructure\FinTrack.Modules.Markets.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\Modules\Portfolio\FinTrack.Modules.Portfolio.Api\FinTrack.Modules.Portfolio.Api.csproj" />
+    <ProjectReference Include="..\..\Modules\Portfolio\FinTrack.Modules.Portfolio.Infrastructure\FinTrack.Modules.Portfolio.Infrastructure.csproj" />
     <ProjectReference Include="..\..\Shared\FinTrack.Shared.Infrastructure\FinTrack.Shared.Infrastructure.csproj" />
   </ItemGroup>
 

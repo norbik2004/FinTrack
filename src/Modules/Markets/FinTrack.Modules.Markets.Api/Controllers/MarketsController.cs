@@ -1,4 +1,5 @@
 using FinTrack.Modules.Markets.Application.Markets;
+using FinTrack.Modules.Portfolio.Application.Portfolio;
 using Microsoft.AspNetCore.Mvc;
 
 namespace FinTrack.Modules.Markets.Api.Controllers;
@@ -9,12 +10,18 @@ internal sealed class MarketsController : Controller
     private readonly IMarketCatalog _catalog;
     private readonly IMarketSyncStatus _status;
     private readonly IMarketSynchronizer _synchronizer;
+    private readonly IPortfolioSummaryReader _portfolio;
 
-    public MarketsController(IMarketCatalog catalog, IMarketSyncStatus status, IMarketSynchronizer synchronizer)
+    public MarketsController(
+        IMarketCatalog catalog,
+        IMarketSyncStatus status,
+        IMarketSynchronizer synchronizer,
+        IPortfolioSummaryReader portfolio)
     {
         _catalog = catalog;
         _status = status;
         _synchronizer = synchronizer;
+        _portfolio = portfolio;
     }
 
     [HttpGet("/")]
@@ -22,23 +29,46 @@ internal sealed class MarketsController : Controller
     {
         var popular = await _catalog.GetPopularAsync(cancellationToken);
         var count = await _catalog.CountActiveAsync(cancellationToken);
-        var model = new DashboardPage(count, _status.IsRunning, _status.Error, popular);
+        var summary = await _portfolio.GetSummaryAsync(cancellationToken);
+        var portfolio = new DashboardPortfolioSection(
+            summary.CostBasis,
+            summary.MarketValue,
+            summary.UnrealizedPl,
+            summary.UnrealizedPlPercent,
+            summary.PositionCount,
+            summary.WatchlistCount,
+            summary.TopHoldings
+                .Select(item => new DashboardSnapshotItem(item.Symbol, item.Name, item.LastPrice, item.UnrealizedPlPercent))
+                .ToArray(),
+            summary.WatchlistPreview
+                .Select(item => new DashboardSnapshotItem(item.Symbol, item.Name, item.LastPrice, item.ChangePercent))
+                .ToArray());
+        var model = new DashboardPage(count, _status.IsRunning, _status.Error, popular, portfolio);
         return View(model);
     }
 
     [HttpGet("")]
     public async Task<IActionResult> Index(string? q, CancellationToken cancellationToken)
     {
-        var results = await _catalog.SearchAsync(q, cancellationToken);
+        var query = q?.Trim() ?? "";
+        var results = await _catalog.SearchAsync(query, cancellationToken);
         var count = await _catalog.CountActiveAsync(cancellationToken);
+        IReadOnlyList<ShowcaseCard> showcase = [];
+
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            showcase = await EnsureShowcaseAsync(cancellationToken);
+        }
+
         var model = new MarketIndex(
-            q?.Trim() ?? "",
+            query,
             count,
             _status.IsRunning,
             _status.IntegratedCount,
             _status.CompletedAtUtc,
             _status.Error,
-            results);
+            results,
+            showcase);
         return View(model);
     }
 
@@ -58,8 +88,88 @@ internal sealed class MarketsController : Controller
             return NotFound();
         }
 
-        ViewData["Tab"] = NormalizeTab(tab);
+        var selectedTab = NormalizeTab(tab);
+        var needsPrices = !detail.PricesLoaded || detail.Chart is null;
+        var needsDividends = selectedTab == "dividends" && !detail.DividendsLoaded;
+        var needsDividendYields = selectedTab == "dividends"
+            && detail.Dividends.Count > 0
+            && detail.Dividends.Any(payment => payment.SharePrice is null);
+        var needsSplits = selectedTab == "splits" && !detail.SplitsLoaded;
+
+        if (needsPrices || needsDividends || needsDividendYields || needsSplits)
+        {
+            try
+            {
+                if (needsPrices)
+                {
+                    await _synchronizer.LoadPricesAsync(symbol, cancellationToken);
+                }
+
+                if (needsDividends)
+                {
+                    await _synchronizer.LoadDividendsAsync(symbol, cancellationToken);
+                }
+                else if (needsDividendYields)
+                {
+                    await _synchronizer.EnsureDividendPriceHistoryAsync(symbol, cancellationToken);
+                }
+
+                if (needsSplits)
+                {
+                    await _synchronizer.LoadSplitsAsync(symbol, cancellationToken);
+                }
+
+                detail = await _catalog.GetDetailAsync(symbol, range, year, page, cancellationToken);
+                if (detail is null)
+                {
+                    return NotFound();
+                }
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                TempData["Error"] = exception.Message;
+            }
+        }
+
+        ViewData["Tab"] = selectedTab;
         return View(detail);
+    }
+
+    private async Task<IReadOnlyList<ShowcaseCard>> EnsureShowcaseAsync(CancellationToken cancellationToken)
+    {
+        var showcase = await _catalog.GetShowcaseAsync(cancellationToken);
+        var needsLoad = showcase.Any(card => !card.InCatalog || card.Chart is null);
+        if (needsLoad)
+        {
+            await _synchronizer.EnsureShowcaseAsync(cancellationToken);
+            showcase = await _catalog.GetShowcaseAsync(cancellationToken);
+        }
+
+        return showcase;
+    }
+
+    [HttpGet("{symbol}/close")]
+    public async Task<IActionResult> CloseOn(string symbol, DateOnly date, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var close = await _synchronizer.ResolveCloseOnDateAsync(symbol, date, cancellationToken);
+            if (close is null)
+            {
+                return NotFound(new { message = $"Brak ceny zamknięcia dla {symbol} w okolicach {date:yyyy-MM-dd}." });
+            }
+
+            return Json(new
+            {
+                symbol = close.Symbol,
+                sessionDate = close.SessionDate.ToString("yyyy-MM-dd"),
+                close = close.Close,
+            });
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return BadRequest(new { message = exception.Message });
+        }
     }
 
     [HttpPost("{symbol}/profile")]

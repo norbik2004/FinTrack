@@ -1,0 +1,7 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Shared\FinTrack.Shared.Abstractions\FinTrack.Shared.Abstractions.csproj" />
+  </ItemGroup>
+
+</Project>

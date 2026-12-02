@@ -14,6 +14,13 @@ public interface IMarketStore
 
     Task<DateOnly?> GetOldestSessionAsync(Guid listingId, CancellationToken cancellationToken);
 
+    Task<DateOnly?> GetOldestDividendExDateAsync(Guid listingId, CancellationToken cancellationToken);
+
+    Task<(DateOnly SessionDate, decimal Close)?> GetCloseOnOrBeforeAsync(
+        Guid listingId,
+        DateOnly date,
+        CancellationToken cancellationToken);
+
     Task UpsertBarsAsync(Guid listingId, IReadOnlyList<DailyBar> incoming, CancellationToken cancellationToken);
 
     Task ReplaceDividendsAsync(Guid listingId, IReadOnlyList<DividendPayment> payments, CancellationToken cancellationToken);

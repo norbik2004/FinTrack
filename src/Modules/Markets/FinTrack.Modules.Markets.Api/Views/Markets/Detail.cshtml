@@ -90,7 +90,7 @@
         </div>
         @if (Model.SessionCount == 0)
         {
-            <p class="notice">@(Model.PricesLoaded ? "Yahoo nie zwróciło sesji dla tego symbolu." : "Notowania pobiorą się po kliknięciu.")</p>
+            <p class="notice">@(Model.PricesLoaded ? "Yahoo nie zwróciło sesji dla tego symbolu." : "Notowania ładują się automatycznie przy otwarciu karty.")</p>
         }
         else
         {
@@ -190,11 +190,13 @@
         {
             <div class="table-wrap">
                 <table>
-                    <caption class="notice">Dywidendy z ostatnich 15 lat</caption>
+                    <caption class="notice">Dywidendy z ostatnich 15 lat — % względem ceny zamknięcia z dnia ex-date (lub ostatniej sesji przed nią)</caption>
                     <thead>
                         <tr>
                             <th>Dzień bez dywidendy</th>
-                            <th>Kwota</th>
+                            <th class="num">Kwota</th>
+                            <th class="num">Cena akcji</th>
+                            <th class="num">% akcji</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -202,7 +204,9 @@
                         {
                             <tr>
                                 <td>@payment.ExDate.ToString("yyyy-MM-dd")</td>
-                                <td>@payment.Amount.ToString("N4") @Model.Currency</td>
+                                <td class="num">@payment.Amount.ToString("N4") @Model.Currency</td>
+                                <td class="num">@(payment.SharePrice is decimal sharePrice ? sharePrice.ToString("N2") : "—")</td>
+                                <td class="num">@(payment.YieldPercent is decimal yield ? yield.ToString("N2") + "%" : "—")</td>
                             </tr>
                         }
                     </tbody>
@@ -215,7 +219,7 @@
         }
         else
         {
-            <p class="notice">Dywidendy pobiorą się po kliknięciu.</p>
+            <p class="notice">Dywidendy ładują się automatycznie po otwarciu tej zakładki.</p>
         }
     }
     else if (tab == "splits")
@@ -254,7 +258,7 @@
         }
         else
         {
-            <p class="notice">Splity pobiorą się po kliknięciu.</p>
+            <p class="notice">Splity ładują się automatycznie po otwarciu tej zakładki.</p>
         }
     }
     else

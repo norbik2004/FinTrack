@@ -12,4 +12,10 @@
     <Project Path="src/Modules/Markets/FinTrack.Modules.Markets.Core/FinTrack.Modules.Markets.Core.csproj" />
     <Project Path="src/Modules/Markets/FinTrack.Modules.Markets.Infrastructure/FinTrack.Modules.Markets.Infrastructure.csproj" />
   </Folder>
+  <Folder Name="/src/Modules/Portfolio/">
+    <Project Path="src/Modules/Portfolio/FinTrack.Modules.Portfolio.Api/FinTrack.Modules.Portfolio.Api.csproj" />
+    <Project Path="src/Modules/Portfolio/FinTrack.Modules.Portfolio.Application/FinTrack.Modules.Portfolio.Application.csproj" />
+    <Project Path="src/Modules/Portfolio/FinTrack.Modules.Portfolio.Core/FinTrack.Modules.Portfolio.Core.csproj" />
+    <Project Path="src/Modules/Portfolio/FinTrack.Modules.Portfolio.Infrastructure/FinTrack.Modules.Portfolio.Infrastructure.csproj" />
+  </Folder>
 </Solution>

@@ -52,6 +52,7 @@ internal sealed class MarketsSyncHostedService : BackgroundService
         {
             await using var scope = _scopeFactory.CreateAsyncScope();
             var synchronizer = scope.ServiceProvider.GetRequiredService<IMarketSynchronizer>();
+            await synchronizer.EnsureShowcaseAsync(stoppingToken);
             await synchronizer.IntegrateSymbolsAsync(stoppingToken);
         }
         catch (Exception exception)

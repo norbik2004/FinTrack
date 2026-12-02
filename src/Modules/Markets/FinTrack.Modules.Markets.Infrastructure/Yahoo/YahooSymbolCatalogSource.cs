@@ -48,6 +48,7 @@ internal sealed class YahooSymbolCatalogSource : ISymbolCatalogSource
     {
         await EnsureSessionAsync(cancellationToken);
         var failures = new List<string>();
+        var pagesReturned = 0;
 
         foreach (var quoteType in QuoteTypes)
         {
@@ -63,7 +64,8 @@ internal sealed class YahooSymbolCatalogSource : ISymbolCatalogSource
                     }
                     catch (Exception exception) when (exception is not OperationCanceledException)
                     {
-                        failures.Add($"{quoteType}/{region}: {exception.Message}");
+                        var reason = SanitizeError(exception.Message);
+                        failures.Add($"{quoteType}/{region}: {reason}");
                         _logger.LogWarning(exception, "Nie pobrano katalogu {QuoteType}/{Region}", quoteType, region);
                         break;
                     }
@@ -73,6 +75,7 @@ internal sealed class YahooSymbolCatalogSource : ISymbolCatalogSource
                         break;
                     }
 
+                    pagesReturned++;
                     yield return page.Symbols;
                     offset += page.Symbols.Count;
                     if (offset >= page.Total)
@@ -88,7 +91,14 @@ internal sealed class YahooSymbolCatalogSource : ISymbolCatalogSource
 
         if (failures.Count > 0)
         {
-            throw new InvalidOperationException(string.Join(" | ", failures.Take(4)));
+            var summary = string.Join(" | ", failures.Take(4));
+            if (pagesReturned == 0)
+            {
+                throw new InvalidOperationException(summary);
+            }
+
+            // Częściowe timeouty Yahoo (np. ETF/de HTTP 504) nie przerywają całej integracji.
+            _logger.LogWarning("Katalog Yahoo częściowo niekompletny: {Summary}", summary);
         }
     }
 
@@ -116,7 +126,7 @@ internal sealed class YahooSymbolCatalogSource : ISymbolCatalogSource
         var body = await response.Content.ReadAsStringAsync(cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
-            throw new InvalidOperationException($"HTTP {(int)response.StatusCode}: {Trim(body, 240)}");
+            throw new InvalidOperationException(FormatHttpError(response.StatusCode, body));
         }
 
         using var document = JsonDocument.Parse(body);
@@ -202,6 +212,50 @@ internal sealed class YahooSymbolCatalogSource : ISymbolCatalogSource
     {
         var trimmed = value.Trim();
         return trimmed.Length <= maxLength ? trimmed : trimmed[..maxLength];
+    }
+
+    private static string FormatHttpError(HttpStatusCode statusCode, string body)
+    {
+        var code = (int)statusCode;
+        var reason = statusCode switch
+        {
+            HttpStatusCode.GatewayTimeout => "Gateway Timeout",
+            HttpStatusCode.RequestTimeout => "Request Timeout",
+            HttpStatusCode.TooManyRequests => "Too Many Requests",
+            HttpStatusCode.BadGateway => "Bad Gateway",
+            HttpStatusCode.ServiceUnavailable => "Service Unavailable",
+            _ => statusCode.ToString(),
+        };
+
+        var detail = SanitizeError(body);
+        if (string.IsNullOrWhiteSpace(detail) || detail.StartsWith('<') || detail.Contains("<html", StringComparison.OrdinalIgnoreCase))
+        {
+            return $"HTTP {code} {reason}";
+        }
+
+        return $"HTTP {code} {reason}: {Trim(detail, 120)}";
+    }
+
+    private static string SanitizeError(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return "";
+        }
+
+        var text = value.Trim();
+        if (text.Contains('<', StringComparison.Ordinal) || text.Contains("DOCTYPE", StringComparison.OrdinalIgnoreCase))
+        {
+            return "";
+        }
+
+        text = text.Replace('\r', ' ').Replace('\n', ' ');
+        while (text.Contains("  ", StringComparison.Ordinal))
+        {
+            text = text.Replace("  ", " ", StringComparison.Ordinal);
+        }
+
+        return Trim(text, 160);
     }
 
     private sealed record SymbolPage(IReadOnlyList<SymbolCatalogEntry> Symbols, int Total);

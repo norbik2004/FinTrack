@@ -1,0 +1,35 @@
+@model ShowcaseCard
+@{
+    var chart = Model.Chart;
+    string Number(decimal value) => value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+}
+
+<a class="showcase-card" href="/markets/@Model.Symbol">
+    <div class="showcase-head">
+        <div>
+            <strong class="num">@Model.Symbol</strong>
+            <span>@Model.Name</span>
+        </div>
+        <div class="showcase-price">
+            <em class="num">@(Model.LastPrice is decimal price ? price.ToString("N2") : "—")</em>
+            @if (Model.ChangePercent is decimal change)
+            {
+                <span class="@(change > 0 ? "up" : change < 0 ? "down" : "")">@change.ToString("+0.00;-0.00;0.00")%</span>
+            }
+        </div>
+    </div>
+
+    @if (chart is null)
+    {
+        <p class="notice">@(Model.InCatalog ? "Brak wykresu — wejdź, żeby pobrać notowania." : "Symbol jeszcze nie jest w katalogu.")</p>
+    }
+    else
+    {
+        <svg class="chart showcase-chart" viewBox="0 0 @Number(PriceChartBuilder.Width) @Number(PriceChartBuilder.PriceHeight)" role="img" aria-label="Wykres @Model.Symbol">
+            <polygon class="area" points="@chart.AreaPoints"></polygon>
+            <polyline class="line" points="@chart.LinePoints"></polyline>
+            <circle class="dot" cx="@Number(chart.LastX)" cy="@Number(chart.LastY)" r="3.5"></circle>
+        </svg>
+        <span class="showcase-range">Zakres 6M</span>
+    }
+</a>

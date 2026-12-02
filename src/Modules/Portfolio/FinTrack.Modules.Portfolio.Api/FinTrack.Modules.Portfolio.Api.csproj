@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+
+  <PropertyGroup>
+    <AddRazorSupportForMvc>true</AddRazorSupportForMvc>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ClosedXML" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\FinTrack.Modules.Portfolio.Application\FinTrack.Modules.Portfolio.Application.csproj" />
+    <ProjectReference Include="..\FinTrack.Modules.Portfolio.Infrastructure\FinTrack.Modules.Portfolio.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>

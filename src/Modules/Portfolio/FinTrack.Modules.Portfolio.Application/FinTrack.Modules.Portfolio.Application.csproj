@@ -1,0 +1,12 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Shared\FinTrack.Shared.Abstractions\FinTrack.Shared.Abstractions.csproj" />
+    <ProjectReference Include="..\FinTrack.Modules.Portfolio.Core\FinTrack.Modules.Portfolio.Core.csproj" />
+  </ItemGroup>
+
+</Project>

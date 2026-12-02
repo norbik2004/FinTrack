@@ -11,6 +11,7 @@
   <ItemGroup>
     <ProjectReference Include="..\FinTrack.Modules.Markets.Application\FinTrack.Modules.Markets.Application.csproj" />
     <ProjectReference Include="..\FinTrack.Modules.Markets.Infrastructure\FinTrack.Modules.Markets.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\Portfolio\FinTrack.Modules.Portfolio.Application\FinTrack.Modules.Portfolio.Application.csproj" />
   </ItemGroup>
 
 </Project>

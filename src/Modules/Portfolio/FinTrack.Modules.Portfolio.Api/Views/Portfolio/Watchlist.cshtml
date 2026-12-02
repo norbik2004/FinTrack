@@ -1,0 +1,94 @@
+@model WatchlistPage
+@{
+    ViewData["Title"] = "Obserwowane";
+}
+
+<section class="page">
+    <header class="page-header">
+        <h1>Obserwowane</h1>
+        <p>Watchlista symboli z szybkimi linkami do kart spółek w module Rynki.</p>
+    </header>
+
+    <div class="export-actions" style="margin-bottom: 16px;">
+        <a class="button button-quiet" href="/portfolio/watchlist/export?format=csv">CSV</a>
+        <a class="button button-quiet" href="/portfolio/watchlist/export?format=xlsx">Excel</a>
+    </div>
+
+    @if (TempData["Error"] is string error)
+    {
+        <p class="warning">@error</p>
+    }
+    @if (TempData["Success"] is string success)
+    {
+        <p class="success">@success</p>
+    }
+
+    <div class="panel">
+        <div class="panel-head">
+            <h2>Dodaj symbol</h2>
+        </div>
+        <form method="post" action="/portfolio/watchlist" class="form-grid">
+            @Html.AntiForgeryToken()
+            <div class="field">
+                <label for="symbol">Symbol</label>
+                <div class="suggest-field">
+                    <input id="symbol" name="symbol" required data-suggest data-suggest-url="/markets/suggest" data-suggest-favorites-url="/portfolio/watchlist/suggest" autocomplete="off" placeholder="np. CDR.WA" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggest-list" />
+                    <ul id="suggest-list" class="suggest-list" role="listbox" hidden></ul>
+                </div>
+            </div>
+            <div class="field">
+                <label for="name">Nazwa (opcjonalnie)</label>
+                <input id="name" name="name" maxlength="256" />
+            </div>
+            <div class="field">
+                <button class="button" type="submit">Dodaj</button>
+            </div>
+        </form>
+    </div>
+
+    @if (Model.Items.Count == 0)
+    {
+        <div class="panel empty-state">
+            <strong>Lista jest pusta</strong>
+            <span>Dodaj spółki, które chcesz mieć pod ręką.</span>
+        </div>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Symbol</th>
+                        <th>Nazwa</th>
+                        <th class="num">Cena</th>
+                        <th class="num">Zmiana</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                @foreach (var item in Model.Items)
+                {
+                    <tr>
+                        <td class="num"><a class="link-quiet" href="/markets/@item.Symbol">@item.Symbol</a></td>
+                        <td>@item.Name</td>
+                        <td class="num">@(item.LastPrice is decimal price ? price.ToString("N2") : "—")</td>
+                        <td class="num @(item.ChangePercent is > 0 ? "up" : item.ChangePercent is < 0 ? "down" : null)">
+                            @(item.ChangePercent is decimal change ? $"{(change > 0 ? "+" : "")}{change:N2}%" : "—")
+                        </td>
+                        <td>
+                            <div class="row-actions">
+                                <a class="button button-quiet" href="/markets/@item.Symbol">Otwórz</a>
+                                <form method="post" action="/portfolio/watchlist/@item.Id/delete">
+                                    @Html.AntiForgeryToken()
+                                    <button class="button button-danger" type="submit">Usuń</button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>

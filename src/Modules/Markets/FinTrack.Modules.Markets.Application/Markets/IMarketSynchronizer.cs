@@ -26,6 +26,8 @@ public interface IMarketSynchronizer
 {
     Task IntegrateSymbolsAsync(CancellationToken cancellationToken);
 
+    Task EnsureShowcaseAsync(CancellationToken cancellationToken);
+
     Task LoadProfileAsync(string symbol, CancellationToken cancellationToken);
 
     Task LoadPricesAsync(string symbol, CancellationToken cancellationToken);
@@ -33,6 +35,10 @@ public interface IMarketSynchronizer
     Task<DateOnly?> LoadEarlierPricesAsync(string symbol, CancellationToken cancellationToken);
 
     Task LoadDividendsAsync(string symbol, CancellationToken cancellationToken);
+
+    Task EnsureDividendPriceHistoryAsync(string symbol, CancellationToken cancellationToken);
+
+    Task<SessionClose?> ResolveCloseOnDateAsync(string symbol, DateOnly date, CancellationToken cancellationToken);
 
     Task LoadSplitsAsync(string symbol, CancellationToken cancellationToken);
 

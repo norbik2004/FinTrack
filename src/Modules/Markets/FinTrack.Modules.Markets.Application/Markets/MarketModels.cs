@@ -7,6 +7,15 @@ public sealed record MarketSearchHit(
     string QuoteType,
     bool HasMarketData);
 
+public sealed record ShowcaseCard(
+    string Symbol,
+    string Name,
+    string Exchange,
+    bool InCatalog,
+    decimal? LastPrice,
+    decimal? ChangePercent,
+    PriceChart? Chart);
+
 public sealed record MarketIndex(
     string Query,
     int CatalogCount,
@@ -14,7 +23,8 @@ public sealed record MarketIndex(
     int IntegratedCount,
     DateTimeOffset? SyncedAtUtc,
     string? SyncError,
-    IReadOnlyList<MarketSearchHit> Results);
+    IReadOnlyList<MarketSearchHit> Results,
+    IReadOnlyList<ShowcaseCard> Showcase);
 
 public sealed record SymbolSuggestion(string Symbol, string Name, string Exchange);
 
@@ -25,11 +35,28 @@ public sealed record PopularCompany(
     bool InCatalog,
     decimal? LastPrice);
 
+public sealed record DashboardSnapshotItem(
+    string Symbol,
+    string Name,
+    decimal? LastPrice,
+    decimal? Percent);
+
+public sealed record DashboardPortfolioSection(
+    decimal CostBasis,
+    decimal? MarketValue,
+    decimal? UnrealizedPl,
+    decimal? UnrealizedPlPercent,
+    int PositionCount,
+    int WatchlistCount,
+    IReadOnlyList<DashboardSnapshotItem> TopHoldings,
+    IReadOnlyList<DashboardSnapshotItem> WatchlistPreview);
+
 public sealed record DashboardPage(
     int CatalogCount,
     bool IsIntegrating,
     string? SyncError,
-    IReadOnlyList<PopularCompany> Popular);
+    IReadOnlyList<PopularCompany> Popular,
+    DashboardPortfolioSection Portfolio);
 
 public sealed record MarketBarItem(
     DateOnly SessionDate,
@@ -40,7 +67,7 @@ public sealed record MarketBarItem(
     decimal AdjustedClose,
     long Volume);
 
-public sealed record DividendItem(DateOnly ExDate, decimal Amount);
+public sealed record DividendItem(DateOnly ExDate, decimal Amount, decimal? SharePrice, decimal? YieldPercent);
 
 public sealed record SplitItem(DateOnly SplitDate, decimal BeforeSplit, decimal AfterSplit);
 
@@ -113,6 +140,15 @@ public sealed record MarketDetail(
     IReadOnlyList<SplitItem> Splits,
     IReadOnlyList<FinancialItem> Financials);
 
+public sealed record SymbolPriceQuote(
+    string Symbol,
+    string Name,
+    decimal? LastPrice,
+    decimal? PreviousClose,
+    string Currency);
+
+public sealed record SessionClose(string Symbol, DateOnly SessionDate, decimal Close);
+
 public interface IMarketCatalog
 {
     Task<int> CountActiveAsync(CancellationToken cancellationToken);
@@ -122,6 +158,14 @@ public interface IMarketCatalog
     Task<IReadOnlyList<SymbolSuggestion>> SuggestAsync(string? query, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<MarketSearchHit>> SearchAsync(string? query, CancellationToken cancellationToken);
+
+    Task<IReadOnlyDictionary<string, SymbolPriceQuote>> GetQuotesAsync(
+        IEnumerable<string> symbols,
+        CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<ShowcaseCard>> GetShowcaseAsync(CancellationToken cancellationToken);
+
+    Task<SessionClose?> GetCloseOnOrBeforeAsync(string symbol, DateOnly date, CancellationToken cancellationToken);
 
     Task<MarketDetail?> GetDetailAsync(string symbol, string? range, int? year, int page, CancellationToken cancellationToken);
 }

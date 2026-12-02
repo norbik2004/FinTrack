@@ -91,19 +91,43 @@ internal sealed class YahooMarketDataSource : IMarketDataSource
     public async Task<IReadOnlyList<DividendEvent>> GetDividendsAsync(string symbol, DateOnly from, DateOnly to, CancellationToken cancellationToken)
     {
         await PaceAsync(cancellationToken);
-        var rows = await Yahoo.GetDividendsAsync(symbol, from.ToDateTime(TimeOnly.MinValue), to.ToDateTime(TimeOnly.MinValue), cancellationToken);
-        return rows
-            .Select(row => new DividendEvent(DateOnly.FromDateTime(row.DateTime), row.Dividend))
-            .ToArray();
+        try
+        {
+            var rows = await Yahoo.GetDividendsAsync(
+                symbol,
+                from.ToDateTime(TimeOnly.MinValue),
+                to.ToDateTime(TimeOnly.MinValue),
+                cancellationToken);
+            return rows
+                .Select(row => new DividendEvent(DateOnly.FromDateTime(row.DateTime), row.Dividend))
+                .ToArray();
+        }
+        catch (Exception exception) when (IsMissingYahooEvents(exception))
+        {
+            // Yahoo czasem nie zwraca węzła events — traktujemy to jako brak dywidend.
+            return [];
+        }
     }
 
     public async Task<IReadOnlyList<SplitEvent>> GetSplitsAsync(string symbol, DateOnly from, DateOnly to, CancellationToken cancellationToken)
     {
         await PaceAsync(cancellationToken);
-        var rows = await Yahoo.GetSplitsAsync(symbol, from.ToDateTime(TimeOnly.MinValue), to.ToDateTime(TimeOnly.MinValue), cancellationToken);
-        return rows
-            .Select(row => new SplitEvent(DateOnly.FromDateTime(row.DateTime), row.BeforeSplit, row.AfterSplit))
-            .ToArray();
+        try
+        {
+            var rows = await Yahoo.GetSplitsAsync(
+                symbol,
+                from.ToDateTime(TimeOnly.MinValue),
+                to.ToDateTime(TimeOnly.MinValue),
+                cancellationToken);
+            return rows
+                .Select(row => new SplitEvent(DateOnly.FromDateTime(row.DateTime), row.BeforeSplit, row.AfterSplit))
+                .ToArray();
+        }
+        catch (Exception exception) when (IsMissingYahooEvents(exception))
+        {
+            // ETF-y i spółki bez splitów często nie mają events w odpowiedzi chart API.
+            return [];
+        }
     }
 
     public async Task<IReadOnlyList<FinancialEvent>> GetAnnualIncomeAsync(string symbol, CancellationToken cancellationToken)
@@ -186,6 +210,20 @@ internal sealed class YahooMarketDataSource : IMarketDataSource
         }
 
         return decimal.Truncate(number.Value) > long.MaxValue ? long.MaxValue : (long)number.Value;
+    }
+
+    private static bool IsMissingYahooEvents(Exception exception)
+    {
+        if (exception is OperationCanceledException)
+        {
+            return false;
+        }
+
+        // YahooFinanceApiNext używa dynamic/ExpandoObject i pada, gdy brak "events".
+        var message = exception.Message ?? "";
+        return message.Contains("events", StringComparison.OrdinalIgnoreCase)
+               || message.Contains("ExpandoObject", StringComparison.OrdinalIgnoreCase)
+               || exception.GetType().Name.Contains("RuntimeBinder", StringComparison.OrdinalIgnoreCase);
     }
 
     private static async Task PaceAsync(CancellationToken cancellationToken)

@@ -1,0 +1,253 @@
+@model TradesPage
+@{
+    ViewData["Title"] = "Transakcje";
+    string PageUrl(int number)
+    {
+        var url = $"/portfolio/trades?page={number}";
+        if (!string.IsNullOrWhiteSpace(Model.SymbolFilter))
+        {
+            url += $"&symbol={Model.SymbolFilter}";
+        }
+
+        return url;
+    }
+}
+
+<section class="page">
+    <header class="page-header">
+        <h1>Transakcje</h1>
+        <p>Kupno i sprzedaż papierów. Sprzedaż nie może przekroczyć ilości posiadanej <em>w dniu transakcji</em> (kolejność chronologiczna).</p>
+    </header>
+
+    @if (TempData["Error"] is string error)
+    {
+        <p class="warning">@error</p>
+    }
+    @if (TempData["Success"] is string success)
+    {
+        <p class="success">@success</p>
+    }
+
+    <div class="stat-strip">
+        <article class="stat-card">
+            <span class="label">Liczba transakcji</span>
+            <p class="value">@Model.TotalCount</p>
+        </article>
+        <article class="stat-card">
+            <span class="label">Wolumen kupna</span>
+            <p class="value">@Model.BuyVolume.ToString("N2")</p>
+        </article>
+        <article class="stat-card">
+            <span class="label">Wolumen sprzedaży</span>
+            <p class="value">@Model.SellVolume.ToString("N2")</p>
+        </article>
+        <article class="stat-card">
+            <span class="label">Saldo gotówki</span>
+            @{
+                var cashBalance = Model.SellVolume - Model.BuyVolume;
+                var cashClass = cashBalance > 0 ? "up" : cashBalance < 0 ? "down" : null;
+            }
+            <p class="value @cashClass">@((cashBalance > 0 ? "+" : "") + cashBalance.ToString("N2"))</p>
+        </article>
+    </div>
+
+    <div class="panel">
+        <div class="panel-head">
+            <h2>Nowa transakcja</h2>
+        </div>
+        <form method="post" action="/portfolio/trades" class="form-grid" data-trade-form>
+            @Html.AntiForgeryToken()
+            <div class="field">
+                <label for="symbol">Symbol</label>
+                <div class="suggest-field">
+                    <input id="symbol" name="symbol" value="@Model.SymbolFilter" required data-suggest data-suggest-url="/markets/suggest" data-suggest-favorites-url="/portfolio/watchlist/suggest" autocomplete="off" placeholder="np. AAPL lub wybierz z obserwowanych" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggest-list" />
+                    <ul id="suggest-list" class="suggest-list" role="listbox" hidden></ul>
+                </div>
+            </div>
+            <div class="field">
+                <label for="side">Strona</label>
+                <select id="side" name="side">
+                    <option value="buy">Kupno</option>
+                    <option value="sell">Sprzedaż</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="quantity">Ilość</label>
+                <input id="quantity" name="quantity" type="text" inputmode="decimal" autocomplete="off" required />
+            </div>
+            <div class="field">
+                <label for="tradedAt">Data</label>
+                <input id="tradedAt" name="tradedAt" type="datetime-local" value="@DateTime.Now.ToString("yyyy-MM-ddTHH:mm")" required />
+            </div>
+            <div class="field">
+                <label for="unitPrice">Cena</label>
+                <input id="unitPrice" name="unitPrice" type="text" inputmode="decimal" autocomplete="off" required />
+            </div>
+            <div class="field">
+                <label for="fee">Prowizja</label>
+                <input id="fee" name="fee" type="text" inputmode="decimal" autocomplete="off" value="0" />
+            </div>
+            <div class="field span-2">
+                <p class="notice" data-price-hint>Podaj symbol i datę, żeby zaciągnąć cenę z sesji.</p>
+            </div>
+            <div class="field span-2">
+                <label for="note">Notatka</label>
+                <input id="note" name="note" maxlength="512" placeholder="opcjonalnie" />
+            </div>
+            <div class="field">
+                <button class="button" type="submit">Zapisz</button>
+            </div>
+        </form>
+    </div>
+
+    @if (Model.Chart is { } chart)
+    {
+        string Number(decimal value) => value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+        string AxisLabel(decimal y, string label) =>
+            $"<text class=\"axis\" x=\"4\" y=\"{Number(y)}\" dominant-baseline=\"middle\">{System.Net.WebUtility.HtmlEncode(label)}</text>";
+        string DateLabel(TradeChartDateTick date) =>
+            $"<text class=\"axis date\" x=\"{Number(date.X)}\" y=\"258\" text-anchor=\"{date.Anchor}\">{System.Net.WebUtility.HtmlEncode(date.Label)}</text>";
+        var probesJson = System.Text.Json.JsonSerializer.Serialize(
+            chart.Probes,
+            new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase });
+        var title = string.IsNullOrWhiteSpace(Model.SymbolFilter)
+            ? "Saldo gotówki w czasie"
+            : $"Saldo gotówki · {Model.SymbolFilter}";
+
+        <section class="chart-card panel">
+            <div class="chart-head">
+                <h2>@title</h2>
+                <p class="hint">Kupno obniża saldo, sprzedaż podnosi — linia to skumulowany wynik historii@(string.IsNullOrWhiteSpace(Model.SymbolFilter) ? "" : " dla wybranego symbolu").</p>
+            </div>
+            <div class="chart-stack" data-trade-chart>
+                <svg class="chart chart-cashflow" data-width="@Number(TradeCashflowChartBuilder.Width)" viewBox="0 0 @Number(TradeCashflowChartBuilder.Width) @Number(TradeCashflowChartBuilder.Height)" role="img" aria-label="@title">
+                    @foreach (var tick in chart.Ticks)
+                    {
+                        <line class="grid" x1="@Number(chart.PlotLeft)" y1="@Number(tick.Y)" x2="@Number(chart.PlotRight)" y2="@Number(tick.Y)"></line>
+                        @Html.Raw(AxisLabel(tick.Y, tick.Label))
+                    }
+                    @if (chart.ShowZero)
+                    {
+                        <line class="zero-line" x1="@Number(chart.PlotLeft)" y1="@Number(chart.ZeroY)" x2="@Number(chart.PlotRight)" y2="@Number(chart.ZeroY)"></line>
+                    }
+                    <polygon class="area" points="@chart.AreaPoints"></polygon>
+                    <polyline class="line" points="@chart.LinePoints"></polyline>
+                    @foreach (var marker in chart.Markers)
+                    {
+                        <circle class="trade-marker @(marker.IsBuy ? "is-buy" : "is-sell")" cx="@Number(marker.X)" cy="@Number(marker.Y)" r="4.5"></circle>
+                    }
+                    <circle class="dot" cx="@Number(chart.LastX)" cy="@Number(chart.LastY)" r="3.5"></circle>
+                    <line class="crosshair" x1="0" y1="@Number(chart.PlotTop)" x2="0" y2="@Number(chart.PlotBottom)" hidden></line>
+                    <circle class="hover-dot" r="5" hidden></circle>
+                    @foreach (var date in chart.Dates)
+                    {
+                        @Html.Raw(DateLabel(date))
+                    }
+                </svg>
+                <div class="chart-tip" role="tooltip" hidden>
+                    <strong data-tip-date></strong>
+                    <p><span data-tip-side></span> <b data-tip-symbol></b></p>
+                    <p><span data-tip-quantity></span> × <span data-tip-price></span></p>
+                    <p>Przepływ <b data-tip-notional></b></p>
+                    <p>Saldo <b data-tip-balance></b></p>
+                </div>
+                <script type="application/json" class="chart-points">@Html.Raw(probesJson)</script>
+            </div>
+            <div class="chart-legend">
+                <span class="legend-item is-buy">Kupno</span>
+                <span class="legend-item is-sell">Sprzedaż</span>
+            </div>
+        </section>
+    }
+
+    <div class="panel-head">
+        <h2 class="section-title">Historia</h2>
+        <div class="export-actions">
+            <a class="button button-quiet" href="/portfolio/trades/export?format=csv@(string.IsNullOrWhiteSpace(Model.SymbolFilter) ? "" : $"&symbol={Model.SymbolFilter}")">CSV</a>
+            <a class="button button-quiet" href="/portfolio/trades/export?format=xlsx@(string.IsNullOrWhiteSpace(Model.SymbolFilter) ? "" : $"&symbol={Model.SymbolFilter}")">Excel</a>
+        </div>
+    </div>
+
+    <form class="filters" method="get" action="/portfolio/trades">
+        <div class="field">
+            <label for="filter-symbol">Filtr symbolu</label>
+            <input id="filter-symbol" name="symbol" value="@Model.SymbolFilter" placeholder="np. PKO.WA" />
+        </div>
+        <button class="button button-quiet" type="submit">Filtruj</button>
+        @if (!string.IsNullOrWhiteSpace(Model.SymbolFilter))
+        {
+            <a class="button button-quiet" href="/portfolio/trades">Wyczyść</a>
+        }
+    </form>
+
+    @if (Model.Trades.Count == 0)
+    {
+        <div class="panel empty-state">
+            <strong>Brak transakcji</strong>
+            <span>Dodaj pierwszą operację kupna lub sprzedaży powyżej.</span>
+        </div>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Data</th>
+                        <th>Symbol</th>
+                        <th>Strona</th>
+                        <th class="num">Ilość</th>
+                        <th class="num">Cena</th>
+                        <th class="num">Prowizja</th>
+                        <th class="num">Wartość</th>
+                        <th>Notatka</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                @foreach (var trade in Model.Trades)
+                {
+                    <tr>
+                        <td>@trade.TradedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</td>
+                        <td class="num"><a class="link-quiet" href="/markets/@trade.Symbol">@trade.Symbol</a></td>
+                        <td>
+                            <span class="badge @(trade.Side == TradeSide.Buy ? "badge-buy" : "badge-sell")">
+                                @(trade.Side == TradeSide.Buy ? "Kupno" : "Sprzedaż")
+                            </span>
+                        </td>
+                        <td class="num">@trade.Quantity.ToString("0.####")</td>
+                        <td class="num">@trade.UnitPrice.ToString("N4")</td>
+                        <td class="num">@trade.Fee.ToString("N2")</td>
+                        <td class="num">@trade.Notional.ToString("N2")</td>
+                        <td>@(string.IsNullOrWhiteSpace(trade.Note) ? "—" : trade.Note)</td>
+                        <td>
+                            <form method="post" action="/portfolio/trades/@trade.Id/delete" class="row-actions">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="symbol" value="@Model.SymbolFilter" />
+                                <button class="button button-danger" type="submit">Usuń</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+
+        @if (Model.PageCount > 1)
+        {
+            <nav class="pager" aria-label="Strony transakcji">
+                @for (var number = 1; number <= Model.PageCount; number++)
+                {
+                    if (number == Model.Page)
+                    {
+                        <span class="is-current">@number</span>
+                    }
+                    else
+                    {
+                        <a href="@PageUrl(number)">@number</a>
+                    }
+                }
+            </nav>
+        }
+    }
+</section>

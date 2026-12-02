@@ -1,18 +1,45 @@
+@{
+    var path = Context.Request.Path.Value ?? "/";
+    bool IsActive(string href)
+    {
+        if (href == "/")
+        {
+            return path == "/";
+        }
+
+        if (href == "/portfolio")
+        {
+            return path.Equals("/portfolio", StringComparison.OrdinalIgnoreCase);
+        }
+
+        return path.Equals(href, StringComparison.OrdinalIgnoreCase)
+               || path.StartsWith(href + "/", StringComparison.OrdinalIgnoreCase);
+    }
+
+    string NavClass(string href) => IsActive(href) ? "nav-link is-active" : "nav-link";
+}
 <!DOCTYPE html>
 <html lang="pl">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>@ViewData["Title"] - FinTrack</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
 </head>
 <body>
     <div class="shell">
         <aside class="sidebar">
             <a class="brand" href="/">FinTrack</a>
+            <p class="brand-tag">Market &amp; portfolio</p>
             <nav class="nav" aria-label="Moduły">
-                <a href="/">Pulpit</a>
-                <a href="/markets">Szukaj</a>
+                <a class="@NavClass("/")" href="/">Pulpit</a>
+                <a class="@NavClass("/portfolio")" href="/portfolio">Portfel</a>
+                <a class="@NavClass("/portfolio/trades")" href="/portfolio/trades">Transakcje</a>
+                <a class="@NavClass("/portfolio/watchlist")" href="/portfolio/watchlist">Obserwowane</a>
+                <a class="@NavClass("/markets")" href="/markets">Rynki</a>
             </nav>
         </aside>
         <main class="content">
@@ -21,5 +48,7 @@
     </div>
     <script src="~/js/suggest.js" asp-append-version="true"></script>
     <script src="~/js/chart.js" asp-append-version="true"></script>
+    <script src="~/js/trade-chart.js" asp-append-version="true"></script>
+    <script src="~/js/trade-form.js" asp-append-version="true"></script>
 </body>
 </html>

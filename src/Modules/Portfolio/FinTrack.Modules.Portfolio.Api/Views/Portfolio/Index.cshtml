@@ -1,0 +1,105 @@
+@model PortfolioOverview
+@{
+    ViewData["Title"] = "Portfel";
+    string Money(decimal? value) => value is decimal amount ? amount.ToString("N2") : "—";
+    string Signed(decimal? value)
+    {
+        if (value is not decimal amount)
+        {
+            return "—";
+        }
+
+        var sign = amount > 0 ? "+" : "";
+        return $"{sign}{amount:N2}";
+    }
+}
+
+<section class="page">
+    <header class="page-header">
+        <h1>Portfel</h1>
+        <p>Pozycje wyliczane z transakcji. Ceny rynkowe pochodzą z katalogu Markets (po pobraniu notowań spółki).</p>
+    </header>
+
+    <div class="stat-strip">
+        <article class="stat-card">
+            <span class="label">Wartość rynkowa</span>
+            <p class="value">@Money(Model.MarketValue)</p>
+            <p class="hint">@Model.PositionCount pozycji</p>
+        </article>
+        <article class="stat-card">
+            <span class="label">Koszt nabycia</span>
+            <p class="value">@Money(Model.CostBasis)</p>
+            <p class="hint">Średnia ważona</p>
+        </article>
+        <article class="stat-card">
+            <span class="label">P/L niezrealizowany</span>
+            <p class="value @(Model.UnrealizedPl is > 0 ? "up" : Model.UnrealizedPl is < 0 ? "down" : null)">@Signed(Model.UnrealizedPl)</p>
+            <p class="hint">@(Model.UnrealizedPlPercent is decimal totalPct ? $"{(totalPct > 0 ? "+" : "")}{totalPct:N2}%" : "brak wyceny")</p>
+        </article>
+        <article class="stat-card">
+            <span class="label">Saldo gotówki</span>
+            @{
+                var cashBalance = Model.ProceedsCash - Model.InvestedCash;
+            }
+            <p class="value @(cashBalance > 0 ? "up" : cashBalance < 0 ? "down" : null)">@Signed(cashBalance)</p>
+            <p class="hint">Wpływy ze sprzedaży @Money(Model.ProceedsCash) − kupna @Money(Model.InvestedCash)</p>
+        </article>
+    </div>
+
+    <div class="panel-head">
+        <h2 class="section-title">Pozycje</h2>
+        <div class="export-actions">
+            <a class="button button-quiet" href="/portfolio/export?format=csv">CSV</a>
+            <a class="button button-quiet" href="/portfolio/export?format=xlsx">Excel</a>
+            <a class="button" href="/portfolio/trades">Dodaj transakcję</a>
+        </div>
+    </div>
+
+    @if (Model.Holdings.Count == 0)
+    {
+        <div class="panel empty-state">
+            <strong>Brak otwartych pozycji</strong>
+            <span>Dodaj pierwszą transakcję kupna, żeby zobaczyć portfel.</span>
+        </div>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Symbol</th>
+                        <th>Nazwa</th>
+                        <th class="num">Ilość</th>
+                        <th class="num">Śr. koszt</th>
+                        <th class="num">Koszt</th>
+                        <th class="num">Cena</th>
+                        <th class="num">Wartość</th>
+                        <th class="num">P/L</th>
+                        <th class="num">P/L %</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                @foreach (var row in Model.Holdings)
+                {
+                    <tr>
+                        <td class="num"><a class="link-quiet" href="/markets/@row.Symbol">@row.Symbol</a></td>
+                        <td>@row.Name</td>
+                        <td class="num">@row.Quantity.ToString("0.####")</td>
+                        <td class="num">@row.AverageCost.ToString("N4")</td>
+                        <td class="num">@row.CostBasis.ToString("N2")</td>
+                        <td class="num">@Money(row.LastPrice)</td>
+                        <td class="num">@Money(row.MarketValue)</td>
+                        <td class="num @(row.UnrealizedPl is > 0 ? "up" : row.UnrealizedPl is < 0 ? "down" : null)">@Signed(row.UnrealizedPl)</td>
+                        <td class="num @(row.UnrealizedPlPercent is > 0 ? "up" : row.UnrealizedPlPercent is < 0 ? "down" : null)">
+                            @(row.UnrealizedPlPercent is decimal rowPct ? $"{(rowPct > 0 ? "+" : "")}{rowPct:N2}%" : "—")
+                        </td>
+                        <td><a class="link-quiet" href="/portfolio/trades?symbol=@row.Symbol">Historia</a></td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>

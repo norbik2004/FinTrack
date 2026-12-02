@@ -11,4 +11,7 @@
   <ItemGroup Label="Market data">
     <PackageVersion Include="YahooFinanceApiNext" Version="2.3.11" />
   </ItemGroup>
+  <ItemGroup Label="Export">
+    <PackageVersion Include="ClosedXML" Version="0.105.0" />
+  </ItemGroup>
 </Project>

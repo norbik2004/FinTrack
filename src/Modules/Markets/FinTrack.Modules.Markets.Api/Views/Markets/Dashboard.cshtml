@@ -1,18 +1,54 @@
 @model FinTrack.Modules.Markets.Application.Markets.DashboardPage
 @{
     ViewData["Title"] = "Pulpit";
+    string Money(decimal? value) => value is decimal amount ? amount.ToString("N2") : "—";
+    string SignedPct(decimal? value)
+    {
+        if (value is not decimal amount)
+        {
+            return "—";
+        }
+
+        return $"{(amount > 0 ? "+" : "")}{amount:N2}%";
+    }
 }
 
 <section class="page">
     <header class="page-header">
         <h1>Pulpit</h1>
-        <p>Najpopularniejsze spółki z katalogu. Ceny pojawiają się dopiero po pobraniu notowań na karcie spółki.</p>
+        <p>Skrót portfela, watchlisty i popularnych spółek z katalogu rynkowego.</p>
     </header>
+
+    <div class="stat-strip">
+        <article class="stat-card">
+            <span class="label">Wartość portfela</span>
+            <p class="value">@Money(Model.Portfolio.MarketValue)</p>
+            <p class="hint"><a class="link-quiet" href="/portfolio">@Model.Portfolio.PositionCount pozycji</a></p>
+        </article>
+        <article class="stat-card">
+            <span class="label">P/L portfela</span>
+            <p class="value @(Model.Portfolio.UnrealizedPl is > 0 ? "up" : Model.Portfolio.UnrealizedPl is < 0 ? "down" : null)">
+                @Money(Model.Portfolio.UnrealizedPl)
+            </p>
+            <p class="hint">@SignedPct(Model.Portfolio.UnrealizedPlPercent)</p>
+        </article>
+        <article class="stat-card">
+            <span class="label">Obserwowane</span>
+            <p class="value">@Model.Portfolio.WatchlistCount</p>
+            <p class="hint"><a class="link-quiet" href="/portfolio/watchlist">Otwórz listę</a></p>
+        </article>
+        <article class="stat-card">
+            <span class="label">Katalog rynków</span>
+            <p class="value">@Model.CatalogCount.ToString("N0")</p>
+            <p class="hint"><a class="link-quiet" href="/markets">Szukaj symboli</a></p>
+        </article>
+    </div>
+
     <form class="search" method="get" action="/markets" role="search">
         <partial name="_SymbolSearch" model="@(string.Empty)" />
         <button class="button" type="submit">Szukaj</button>
     </form>
-    <p class="meta">Aktywnych symboli w katalogu: @Model.CatalogCount.ToString("N0")</p>
+
     @if (Model.IsIntegrating)
     {
         <p class="notice">Trwa integracja symboli z Yahoo.</p>
@@ -24,7 +60,90 @@
 </section>
 
 <section class="page">
-    <h2>Najpopularniejsze spółki</h2>
+    <div class="split-2">
+        <div>
+            <div class="panel-head">
+                <h2 class="section-title">Top pozycji</h2>
+                <a class="link-quiet" href="/portfolio">Portfel</a>
+            </div>
+            @if (Model.Portfolio.TopHoldings.Count == 0)
+            {
+                <div class="panel empty-state">
+                    <strong>Brak pozycji</strong>
+                    <span>Dodaj transakcje w module Portfel.</span>
+                </div>
+            }
+            else
+            {
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Symbol</th>
+                                <th>Nazwa</th>
+                                <th class="num">Cena</th>
+                                <th class="num">P/L %</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                        @foreach (var item in Model.Portfolio.TopHoldings)
+                        {
+                            <tr>
+                                <td class="num"><a class="link-quiet" href="/markets/@item.Symbol">@item.Symbol</a></td>
+                                <td>@item.Name</td>
+                                <td class="num">@Money(item.LastPrice)</td>
+                                <td class="num @(item.Percent is > 0 ? "up" : item.Percent is < 0 ? "down" : null)">@SignedPct(item.Percent)</td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+        <div>
+            <div class="panel-head">
+                <h2 class="section-title">Watchlista</h2>
+                <a class="link-quiet" href="/portfolio/watchlist">Wszystkie</a>
+            </div>
+            @if (Model.Portfolio.WatchlistPreview.Count == 0)
+            {
+                <div class="panel empty-state">
+                    <strong>Pusta watchlista</strong>
+                    <span>Dodaj spółki do obserwowanych.</span>
+                </div>
+            }
+            else
+            {
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Symbol</th>
+                                <th>Nazwa</th>
+                                <th class="num">Cena</th>
+                                <th class="num">Zmiana</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                        @foreach (var item in Model.Portfolio.WatchlistPreview)
+                        {
+                            <tr>
+                                <td class="num"><a class="link-quiet" href="/markets/@item.Symbol">@item.Symbol</a></td>
+                                <td>@item.Name</td>
+                                <td class="num">@Money(item.LastPrice)</td>
+                                <td class="num @(item.Percent is > 0 ? "up" : item.Percent is < 0 ? "down" : null)">@SignedPct(item.Percent)</td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+</section>
+
+<section class="page">
+    <h2 class="section-title">Najpopularniejsze spółki</h2>
     <div class="cards">
         @foreach (var company in Model.Popular)
         {

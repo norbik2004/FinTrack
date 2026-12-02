@@ -1,3 +1,4 @@
+using FinTrack.Modules.Markets.Application.Markets;
 using FinTrack.Modules.Markets.Core.Listings;
 using Microsoft.EntityFrameworkCore;
 
@@ -55,8 +56,12 @@ internal sealed class MarketStore : IMarketStore
 
     public Task DeactivateMissingAsync(long catalogRunId, CancellationToken cancellationToken)
     {
+        var protectedSymbols = PopularSymbols.Showcase;
         return _db.Listings
-            .Where(listing => listing.IsActive && listing.CatalogRunId != catalogRunId)
+            .Where(listing =>
+                listing.IsActive
+                && listing.CatalogRunId != catalogRunId
+                && !protectedSymbols.Contains(listing.Symbol))
             .ExecuteUpdateAsync(setters => setters.SetProperty(listing => listing.IsActive, false), cancellationToken);
     }
 
@@ -80,6 +85,32 @@ internal sealed class MarketStore : IMarketStore
         }
 
         return await dates.MinAsync(bar => bar.SessionDate, cancellationToken);
+    }
+
+    public async Task<DateOnly?> GetOldestDividendExDateAsync(Guid listingId, CancellationToken cancellationToken)
+    {
+        var dates = _db.DividendPayments.Where(payment => payment.ListingId == listingId);
+        if (!await dates.AnyAsync(cancellationToken))
+        {
+            return null;
+        }
+
+        return await dates.MinAsync(payment => payment.ExDate, cancellationToken);
+    }
+
+    public async Task<(DateOnly SessionDate, decimal Close)?> GetCloseOnOrBeforeAsync(
+        Guid listingId,
+        DateOnly date,
+        CancellationToken cancellationToken)
+    {
+        var bar = await _db.DailyBars
+            .AsNoTracking()
+            .Where(item => item.ListingId == listingId && item.SessionDate <= date)
+            .OrderByDescending(item => item.SessionDate)
+            .Select(item => new { item.SessionDate, item.Close })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return bar is null ? null : (bar.SessionDate, bar.Close);
     }
 
     public async Task UpsertBarsAsync(Guid listingId, IReadOnlyList<DailyBar> incoming, CancellationToken cancellationToken)
